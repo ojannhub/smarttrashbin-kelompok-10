@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartBin — Dashboard Monitoring IoT</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+  --bg-main: #0a0f1e;
+  --bg-card: #0d1526;
+  --bg-sidebar: #080d1a;
+  --accent: #1D9E75;
+  --accent-amber: #EF9F27;
+  --accent-red: #E24B4A;
+  --border: rgba(255,255,255,0.07);
+  --text: #e8eaf0;
+  --muted: #7a8499;
+  --radius: 12px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Space Grotesk', sans-serif; background: var(--bg-main); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+
+.sidebar { width: 180px; min-width: 180px; background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 0; }
+.logo { display: flex; align-items: center; gap: 10px; padding: 0 16px 24px; border-bottom: 1px solid var(--border); }
+.logo svg { color: var(--accent); }
+.logo-text { font-size: 16px; font-weight: 700; color: var(--accent); letter-spacing: -0.3px; }
+.nav { flex: 1; padding: 16px 8px; display: flex; flex-direction: column; gap: 4px; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 500; transition: all 0.2s; border-left: 3px solid transparent; user-select: none; }
+.nav-item:hover { background: rgba(29,158,117,0.08); color: var(--text); }
+.nav-item.active { background: rgba(29,158,117,0.15); color: var(--accent); border-left: 3px solid var(--accent); }
+.nav-item svg { flex-shrink: 0; }
+.sidebar-bottom { padding: 16px 8px; border-top: 1px solid var(--border); }
+.logout-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 500; transition: all 0.2s; }
+.logout-btn:hover { color: var(--accent-red); background: rgba(226,75,74,0.08); }
+
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.topbar { height: 60px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: var(--bg-card); flex-shrink: 0; }
+.topbar-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.topbar-right { display: flex; align-items: center; gap: 16px; position: relative; }
+.bell-btn { width: 36px; height: 36px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--muted); position: relative; transition: all 0.2s; }
+.bell-btn:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+.bell-dot { position: absolute; top: 6px; right: 7px; width: 7px; height: 7px; background: var(--accent-red); border-radius: 50%; border: 2px solid var(--bg-card); display: none; }
+.admin-btn { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border); background: rgba(255,255,255,0.03); transition: all 0.2s; user-select: none; }
+.admin-btn:hover { background: rgba(255,255,255,0.06); }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #0d6b4f); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.admin-name { font-size: 13px; font-weight: 500; }
+
+.notif-dropdown { position: absolute; top: calc(100% + 10px); right: 50px; background: #111827; border: 1px solid var(--border); border-radius: 10px; padding: 8px; min-width: 280px; z-index: 100; display: none; }
+.notif-dropdown.show { display: block; }
+.notif-header { font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 8px 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.notif-item { padding: 9px 10px; border-radius: 7px; margin-bottom: 2px; }
+.notif-item-title { font-size: 12px; font-weight: 600; color: var(--text); }
+.notif-item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.notif-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+
+.content { flex: 1; overflow-y: auto; padding: 20px 24px; }
+.page { display: none; }
+.page.active { display: block; animation: fadeIn 0.25s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+
+.stat-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 20px; }
+.stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; display: flex; align-items: center; gap: 14px; }
+.stat-icon { width: 42px; height: 42px; border-radius: 10px; background: rgba(29,158,117,0.1); border: 1px solid rgba(29,158,117,0.2); display: flex; align-items: center; justify-content: center; color: var(--accent); flex-shrink: 0; }
+.stat-label { font-size: 11px; color: var(--muted); font-weight: 500; margin-bottom: 5px; }
+.stat-value { font-size: 20px; font-weight: 700; color: var(--accent); line-height: 1; font-family: 'JetBrains Mono', monospace; }
+
+.two-col { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; margin-bottom: 16px; }
+.panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.panel-title { font-size: 14px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+
+.device-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.device-id { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--accent); background: rgba(29,158,117,0.1); border: 1px solid rgba(29,158,117,0.2); padding: 4px 10px; border-radius: 6px; white-space: nowrap; }
+.device-name { font-size: 14px; font-weight: 700; }
+.device-loc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.online-pill { margin-left: auto; display: flex; align-items: center; gap: 5px; background: rgba(29,158,117,0.1); border: 1px solid rgba(29,158,117,0.2); padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.online-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.5s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.6;transform:scale(1.2)} }
+
+.sensor-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sensor-row:last-child { border-bottom: none; }
+.sensor-left { display: flex; align-items: center; gap: 10px; }
+.sensor-icon-wrap { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sensor-name { font-size: 12px; font-weight: 600; }
+.sensor-pin { font-size: 10px; color: var(--muted); margin-top: 1px; font-family: 'JetBrains Mono', monospace; }
+.sensor-val { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 700; }
+
+.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+.status-aman { background: rgba(29,158,117,0.15); color: var(--accent); border: 1px solid rgba(29,158,117,0.3); }
+.status-sedang { background: rgba(239,159,39,0.15); color: var(--accent-amber); border: 1px solid rgba(239,159,39,0.3); }
+.status-penuh { background: rgba(226,75,74,0.15); color: var(--accent-red); border: 1px solid rgba(226,75,74,0.3); animation: blinkBorder 1.2s step-start infinite; }
+@keyframes blinkBorder { 0%,100%{opacity:1} 50%{opacity:0.45} }
+
+.progress-container { margin: 14px 0 0; }
+.progress-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.progress-track { height: 10px; background: rgba(255,255,255,0.06); border-radius: 6px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 6px; transition: width 0.8s ease, background 0.4s; }
+
+.chart-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 16px; }
+.chart-stat { background: rgba(29,158,117,0.06); border: 1px solid rgba(29,158,117,0.15); border-radius: 8px; padding: 10px 12px; }
+.chart-stat-label { font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+.chart-stat-val { font-size: 15px; font-weight: 700; color: var(--accent); font-family: 'JetBrains Mono', monospace; }
+.chart-wrap { position: relative; height: 170px; }
+.chart-legend { display: flex; gap: 16px; margin-top: 10px; justify-content: center; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+.vpin-table { width: 100%; border-collapse: collapse; }
+.vpin-table th { font-size: 10px; color: var(--muted); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+.vpin-table td { font-size: 12px; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.vpin-table tr:last-child td { border-bottom: none; }
+.vpin-table tr:hover td { background: rgba(255,255,255,0.02); }
+.pin-chip { font-family: 'JetBrains Mono', monospace; background: rgba(29,158,117,0.1); color: var(--accent); border: 1px solid rgba(29,158,117,0.2); padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+.pin-chip-hw { font-family: 'JetBrains Mono', monospace; background: rgba(239,159,39,0.08); color: var(--accent-amber); border: 1px solid rgba(239,159,39,0.3); padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+.pin-direction { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+.pin-in  { background: rgba(239,159,39,0.1); color: var(--accent-amber); }
+.pin-out { background: rgba(29,158,117,0.1); color: var(--accent); }
+
+.hw-card { background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+.hw-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.hw-name { font-size: 11px; font-weight: 600; color: var(--text); }
+.hw-detail { font-size: 10px; color: var(--muted); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+.hw-state { margin-left: auto; font-size: 11px; font-weight: 700; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+
+.analitik-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 20px; }
+.analitik-stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+.analitik-stat-label { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+.analitik-stat-val { font-size: 22px; font-weight: 700; color: var(--accent); font-family: 'JetBrains Mono', monospace; }
+.analitik-two-col { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+.chart-wrap-lg { height: 220px; position: relative; }
+
+.settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.settings-section { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.settings-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.setting-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+.setting-label { font-size: 12px; font-weight: 500; }
+.setting-sub { font-size: 10px; color: var(--muted); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+.setting-val { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; color: var(--accent); }
+.toggle { width: 40px; height: 22px; background: var(--accent); border-radius: 20px; position: relative; cursor: pointer; flex-shrink: 0; }
+.toggle-knob { width: 18px; height: 18px; background: #fff; border-radius: 50%; position: absolute; right: 2px; top: 2px; transition: right 0.2s; }
+.toggle.off { background: rgba(255,255,255,0.1); }
+.toggle.off .toggle-knob { right: 20px; }
+
+.ctrl-btn { padding: 10px 20px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: 'Space Grotesk', sans-serif; }
+.ctrl-buka { background: var(--accent); color: #fff; }
+.ctrl-buka:hover { opacity: 0.85; }
+.ctrl-tutup { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+.ctrl-tutup:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+
+@keyframes ledBlink { 0%,100%{opacity:1} 50%{opacity:0.1} }
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+
+/* ============================================================
+   MOBILE HAMBURGER BUTTON
+   ============================================================ */
+.hamburger {
+  display: none;
+  width: 36px; height: 36px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  align-items: center; justify-content: center;
+  cursor: pointer; color: var(--muted);
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.hamburger:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+
+/* Overlay backdrop untuk mobile sidebar */
+.sidebar-overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px);
+  z-index: 49;
+}
+.sidebar-overlay.show { display: block; }
+
+/* ============================================================
+   BOTTOM NAV — untuk layar sangat kecil
+   ============================================================ */
+.bottom-nav {
+  display: none;
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: 64px;
+  background: var(--bg-sidebar);
+  border-top: 1px solid var(--border);
+  z-index: 50;
+  padding: 0 8px;
+  align-items: stretch;
+  justify-content: space-around;
+}
+.bottom-nav-item {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 4px; flex: 1;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 10px; font-weight: 600;
+  padding: 8px 4px;
+  border-radius: 10px;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+  position: relative;
+}
+.bottom-nav-item.active { color: var(--accent); }
+.bottom-nav-item.active::before {
+  content: '';
+  position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+  width: 28px; height: 3px;
+  background: var(--accent);
+  border-radius: 0 0 3px 3px;
+}
+.bottom-nav-item svg { flex-shrink: 0; }
+
+/* ============================================================
+   RESPONSIVE BREAKPOINTS
+   ============================================================ */
+
+/* --- TABLET: 768px - 1024px --- */
+@media (max-width: 1024px) {
+  .sidebar { width: 160px; min-width: 160px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .two-col { grid-template-columns: 1fr; }
+  .analitik-grid { grid-template-columns: repeat(2, 1fr); }
+  .analitik-two-col { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: 1fr; }
+  [style*="grid-template-columns:repeat(5,1fr)"] { grid-template-columns: repeat(3, 1fr) !important; }
+  [style*="grid-template-columns:repeat(3,1fr)"] { grid-template-columns: repeat(2, 1fr) !important; }
+  [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
+}
+
+/* --- MOBILE: max 768px — Drawer sidebar + Bottom Nav --- */
+@media (max-width: 768px) {
+  body { overflow: hidden; }
+
+  /* Sidebar jadi drawer geser dari kiri */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0;
+    width: 240px; min-width: 240px;
+    transform: translateX(-100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 50;
+    box-shadow: 4px 0 24px rgba(0,0,0,0.5);
+  }
+  .sidebar.open { transform: translateX(0); }
+
+  /* Sembunyikan bottom logout di sidebar (ada di bottom nav) */
+  .sidebar-bottom { display: none; }
+
+  /* Main area full width */
+  .main { width: 100%; }
+
+  /* Topbar lebih compact */
+  .topbar {
+    height: 56px;
+    padding: 0 14px;
+    gap: 10px;
+  }
+  .topbar-title {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+  }
+  .hamburger { display: flex; }
+
+  /* Admin name sembunyikan teks di mobile */
+  .admin-name { display: none; }
+
+  /* Content padding lebih kecil, tambah padding bawah untuk bottom nav */
+  .content {
+    padding: 14px 12px;
+    padding-bottom: 80px;
+  }
+
+  /* Stat grid 2 kolom */
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat-card { padding: 12px 14px; gap: 10px; }
+  .stat-icon { width: 36px; height: 36px; border-radius: 8px; }
+  .stat-value { font-size: 17px; }
+  .stat-label { font-size: 10px; }
+
+  /* Two-col jadi single */
+  .two-col { grid-template-columns: 1fr; gap: 12px; }
+
+  /* Panel padding lebih kecil */
+  .panel { padding: 14px; }
+  .panel-title { font-size: 13px; margin-bottom: 12px; }
+
+  /* Device header wrap */
+  .device-header { flex-wrap: wrap; gap: 8px; }
+  .online-pill { margin-left: 0; }
+
+  /* Chart lebih pendek di mobile */
+  .chart-wrap { height: 140px; }
+  .chart-wrap-lg { height: 180px; }
+
+  /* LED grid 3 kolom */
+  [style*="grid-template-columns:repeat(5,1fr)"] {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+  }
+
+  /* Analitik grid 2 kolom */
+  .analitik-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .analitik-stat { padding: 12px 14px; }
+  .analitik-stat-val { font-size: 18px; }
+  .analitik-two-col { grid-template-columns: 1fr; gap: 12px; }
+
+  /* Settings jadi 1 kolom */
+  .settings-grid { grid-template-columns: 1fr; gap: 12px; }
+  .settings-section { padding: 14px; }
+
+  /* Hardware grid 1 kolom */
+  [style*="grid-template-columns:1fr 1fr"] {
+    grid-template-columns: 1fr !important;
+  }
+  [style*="grid-template-columns:repeat(3,1fr)"] {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+  }
+
+  /* VPin table scroll horizontal */
+  .vpin-table { font-size: 11px; }
+  .vpin-table td, .vpin-table th { padding: 7px 8px; }
+
+  /* Notif dropdown lebih kecil */
+  .notif-dropdown {
+    right: -30px;
+    min-width: 260px;
+  }
+
+  /* Bottom nav tampil */
+  .bottom-nav { display: flex; }
+
+  /* Chart stats 3 kolom tetap tapi lebih compact */
+  .chart-stats { gap: 6px; }
+  .chart-stat { padding: 8px 10px; }
+  .chart-stat-val { font-size: 13px; }
+  .chart-stat-label { font-size: 9px; }
+}
+
+/* --- SMALL MOBILE: max 480px --- */
+@media (max-width: 480px) {
+  .topbar { padding: 0 10px; }
+  .content { padding: 10px; padding-bottom: 80px; }
+
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .stat-card { padding: 10px 12px; gap: 8px; }
+  .stat-value { font-size: 16px; }
+
+  /* LED grid 2 kolom di layar sangat kecil */
+  [style*="grid-template-columns:repeat(5,1fr)"] {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  [style*="grid-template-columns:repeat(3,1fr)"] {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .analitik-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+  /* Tabel hardware scroll */
+  .panel { overflow-x: auto; }
+
+  .ctrl-btn { padding: 9px 14px; font-size: 12px; }
+
+  .bottom-nav-item { font-size: 9px; }
+}
+
+/* ============================================================
+   MODAL KONFIGURASI BLYNK
+   ============================================================ */
+.modal-backdrop {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
+  z-index: 200; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-backdrop.show { display: flex; }
+.modal-box {
+  background: #0d1526; border: 1px solid rgba(29,158,117,0.25);
+  border-radius: 16px; padding: 28px; width: 100%; max-width: 460px;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.6), 0 0 0 1px rgba(29,158,117,0.08);
+  animation: modalIn 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes modalIn { from{opacity:0;transform:scale(0.93) translateY(12px)} to{opacity:1;transform:none} }
+.modal-header {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+}
+.modal-icon {
+  width: 40px; height: 40px; border-radius: 10px;
+  background: rgba(29,158,117,0.15); border: 1px solid rgba(29,158,117,0.3);
+  display: flex; align-items: center; justify-content: center; color: var(--accent); flex-shrink: 0;
+}
+.modal-title { font-size: 15px; font-weight: 700; }
+.modal-subtitle { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.modal-close {
+  margin-left: auto; width: 30px; height: 30px; border-radius: 8px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--muted); font-size: 18px; line-height: 1; transition: all 0.2s;
+}
+.modal-close:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+.modal-info-box {
+  background: rgba(29,158,117,0.07); border: 1px solid rgba(29,158,117,0.2);
+  border-radius: 9px; padding: 11px 13px; margin-bottom: 18px;
+  font-size: 11px; color: var(--muted); line-height: 1.7;
+}
+.modal-info-box b { color: var(--accent); }
+.modal-field { margin-bottom: 14px; }
+.modal-label {
+  font-size: 10px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 7px; display: block;
+}
+.modal-input {
+  width: 100%; background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+  border-radius: 9px; padding: 10px 14px; color: var(--text);
+  font-size: 13px; font-family: 'JetBrains Mono', monospace; outline: none; transition: border-color 0.2s;
+}
+.modal-input:focus { border-color: rgba(29,158,117,0.5); }
+.modal-input::placeholder { color: var(--muted); font-family: 'Space Grotesk',sans-serif; font-size: 12px; }
+.modal-hint { font-size: 10px; color: var(--muted); margin-top: 5px; }
+.modal-err { font-size: 11px; color: var(--accent-red); min-height: 16px; margin-bottom: 10px; }
+.modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.modal-btn-primary {
+  flex: 1; padding: 11px 16px; background: var(--accent); color: #fff;
+  border: none; border-radius: 9px; font-size: 13px; font-weight: 700;
+  cursor: pointer; font-family: 'Space Grotesk',sans-serif; transition: opacity 0.2s; min-width: 120px;
+}
+.modal-btn-primary:hover { opacity: 0.85; }
+.modal-btn-secondary {
+  padding: 11px 14px; background: transparent; border: 1px solid var(--border);
+  color: var(--muted); border-radius: 9px; font-size: 13px; font-weight: 600;
+  cursor: pointer; font-family: 'Space Grotesk',sans-serif; transition: all 0.2s;
+}
+.modal-btn-secondary:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+.modal-btn-danger {
+  padding: 11px 14px; background: transparent; border: 1px solid rgba(226,75,74,0.3);
+  color: var(--accent-red); border-radius: 9px; font-size: 13px; font-weight: 600;
+  cursor: pointer; font-family: 'Space Grotesk',sans-serif; transition: all 0.2s;
+}
+.modal-btn-danger:hover { background: rgba(226,75,74,0.08); }
+</style>
+</head>
+<body>
+
+<!-- OVERLAY BACKDROP (mobile) -->
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+<!-- SIDEBAR -->
+<div class="sidebar" id="sidebar">
+  <div class="logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/>
+    </svg>
+    <span class="logo-text">SmartBin</span>
+  </div>
+  <nav class="nav">
+    <div class="nav-item active" data-page="ringkasan">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      Ringkasan
+    </div>
+    <div class="nav-item" data-page="hardware">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+      Hardware
+    </div>
+    <div class="nav-item" data-page="analitik">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Analitik
+    </div>
+    <div class="nav-item" data-page="pengaturan">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      Pengaturan
+    </div>
+  </nav>
+  <div class="sidebar-bottom">
+    <div class="logout-btn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Keluar
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div class="hamburger" id="hamburger-btn" onclick="toggleSidebar()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </div>
+    <div class="topbar-title" id="topbar-title">Ringkasan Perangkat: SMART TRASH BIN NEW</div>
+    <div class="topbar-right">
+      <div class="bell-btn" id="bell-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+        <span class="bell-dot" id="bell-dot-indicator"></span>
+        <div class="notif-dropdown" id="notif-dropdown">
+          <div class="notif-header">&#128276; Notifikasi Blynk</div>
+          <div class="notif-item">
+            <div class="notif-item-title"><span class="notif-dot" style="background:var(--accent)"></span>Perangkat terhubung ke Blynk</div>
+            <div class="notif-item-sub">SMART TRASH BIN NEW &bull; Template: TMPL687GpA9ba</div>
+          </div>
+          <div class="notif-item" id="notif-penuh" style="display:none">
+            <div class="notif-item-title"><span class="notif-dot" style="background:var(--accent-red)"></span>Tong sampah sudah PENUH!</div>
+            <div class="notif-item-sub">logEvent: sampah_penuh &bull; Segera buang</div>
+          </div>
+        </div>
+      </div>
+      <!-- Badge status koneksi Blynk -->
+      <div id="conn-badge" onclick="openBlynkConfig()" title="Klik untuk konfigurasi Blynk"
+        style="display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:20px;border:1px solid rgba(239,159,39,0.3);background:rgba(239,159,39,0.12);cursor:pointer;transition:all 0.2s;user-select:none">
+        <div id="conn-dot" style="width:7px;height:7px;border-radius:50%;background:#EF9F27;flex-shrink:0"></div>
+        <span id="conn-label" style="font-size:11px;font-weight:600;color:#EF9F27;white-space:nowrap">Mode Simulasi</span>
+        <span id="conn-time" style="font-size:10px;color:var(--muted);display:none" class="conn-time-label"></span>
+      </div>
+      <div class="admin-btn" onclick="openBlynkConfig()" title="Konfigurasi Blynk" style="cursor:pointer">
+        <div class="avatar">AD</div>
+        <span class="admin-name">Konfigurasi</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- PAGE RINGKASAN -->
+    <div class="page active" id="page-ringkasan">
+      <!-- 4 STAT CARDS = 4 virtual pin utama -->
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+          </div>
+          <div>
+            <div class="stat-label">Isi Sampah (V5)</div>
+            <div class="stat-value" id="stat-persen">72%</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-4M12 6V2M4.93 10.93l-2.83 2.83M19.07 10.93l2.83 2.83M2 12h4M18 12h4"/></svg>
+          </div>
+          <div>
+            <div class="stat-label">Jarak Sensor Isi (V3)</div>
+            <div class="stat-value" id="stat-jarak">5 cm</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(239,159,39,0.1);border-color:rgba(239,159,39,0.2);color:var(--accent-amber)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          </div>
+          <div>
+            <div class="stat-label">Tutup Servo (V4)</div>
+            <div class="stat-value" style="color:var(--accent-amber);font-size:15px" id="stat-tutup">TERTUTUP</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" id="stat-status-icon" style="background:rgba(226,75,74,0.1);border-color:rgba(226,75,74,0.2);color:var(--accent-red)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <div>
+            <div class="stat-label">Status Sampah (V1)</div>
+            <div class="stat-value" id="stat-status" style="font-size:15px;color:var(--accent-red)">PENUH</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <!-- Panel kiri: perangkat + sensor -->
+        <div class="panel">
+          <div class="device-header">
+            <div class="device-id">TB-001</div>
+            <div>
+              <div class="device-name">SMART TRASH BIN NEW</div>
+              <div class="device-loc">&#128205; ESP8266 NodeMCU v1.0 + Baseboard</div>
+            </div>
+            <div class="online-pill"><div class="online-dot"></div><span>Online</span></div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+            <div style="font-size:12px;color:var(--muted);font-weight:500">Status Saat Ini (V1)</div>
+            <div class="status-badge status-penuh" id="status-main-badge">&#9888; PENUH</div>
+          </div>
+
+          <div class="progress-container">
+            <div class="progress-label"><span>Kapasitas Isi (V5)</span><span id="progress-pct">72%</span></div>
+            <div class="progress-track"><div class="progress-fill" id="progress-bar" style="width:72%;background:var(--accent-red)"></div></div>
+          </div>
+
+          <div style="margin-top:16px">
+            <div class="sensor-row">
+              <div class="sensor-left">
+                <div class="sensor-icon-wrap" style="background:rgba(29,158,117,0.1)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/></svg>
+                </div>
+                <div><div class="sensor-name">Sensor Tangan</div><div class="sensor-pin">TRIG=D5 &bull; ECHO=D6</div></div>
+              </div>
+              <div class="sensor-val" id="val-tangan" style="color:var(--accent)">8 cm</div>
+            </div>
+            <div class="sensor-row">
+              <div class="sensor-left">
+                <div class="sensor-icon-wrap" style="background:rgba(239,159,39,0.1)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EF9F27" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                </div>
+                <div><div class="sensor-name">Sensor Isi Sampah (V3)</div><div class="sensor-pin">TRIG=D7 &bull; ECHO=D0</div></div>
+              </div>
+              <div class="sensor-val" id="val-isi" style="color:var(--accent-amber)">5 cm</div>
+            </div>
+            <div class="sensor-row">
+              <div class="sensor-left">
+                <div class="sensor-icon-wrap" style="background:rgba(29,158,117,0.1)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><path d="M12 2a10 10 0 100 20V2z"/><path d="M12 2v10l4 4"/></svg>
+                </div>
+                <div><div class="sensor-name">Servo Tutup (V4)</div><div class="sensor-pin">D4 &bull; 0&#176;=TUTUP &bull; 180&#176;=BUKA</div></div>
+              </div>
+              <div class="sensor-val" id="val-servo" style="color:var(--accent)">0&#176;</div>
+            </div>
+            <div class="sensor-row">
+              <div class="sensor-left">
+                <div class="sensor-icon-wrap" style="background:rgba(29,158,117,0.1)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>
+                </div>
+                <div><div class="sensor-name">LCD I2C 16x2</div><div class="sensor-pin">SDA=D2(GPIO4) &bull; SCL=D1(GPIO5)</div></div>
+              </div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--accent);text-align:right;line-height:1.6">
+                <div id="lcd-line1">STATUS: PENUH</div>
+                <div id="lcd-line2">ISI:72% J:5cm</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel kanan: chart kapasitas -->
+        <div class="panel">
+          <div class="panel-title">Riwayat Kapasitas &amp; Jarak Sensor</div>
+          <div class="chart-stats">
+            <div class="chart-stat"><div class="chart-stat-label">Puncak Isi</div><div class="chart-stat-val" id="cs-peak">94%</div></div>
+            <div class="chart-stat"><div class="chart-stat-label">Rata-rata</div><div class="chart-stat-val" id="cs-avg">68%</div></div>
+            <div class="chart-stat"><div class="chart-stat-label">Jarak Min</div><div class="chart-stat-val" id="cs-minj">3 cm</div></div>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-realtime"></canvas></div>
+          <div class="chart-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-amber)"></div>Kapasitas (%) &mdash; V5</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Jarak (cm) &mdash; V3</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LED & Buzzer row -->
+      <div class="panel">
+        <div class="panel-title">Status Indikator Hardware</div>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px">
+          <div style="text-align:center;padding:12px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px">
+            <div style="width:24px;height:24px;border-radius:50%;background:var(--muted);margin:0 auto 8px;transition:background 0.3s" id="led-hijau"></div>
+            <div style="font-size:11px;font-weight:600">LED Hijau</div>
+            <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">GPIO3</div>
+            <div style="font-size:10px;margin-top:4px" id="led-hijau-label" style="color:var(--muted)">AMAN</div>
+          </div>
+          <div style="text-align:center;padding:12px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px">
+            <div style="width:24px;height:24px;border-radius:50%;background:var(--muted);margin:0 auto 8px;transition:background 0.3s" id="led-kuning"></div>
+            <div style="font-size:11px;font-weight:600">LED Kuning</div>
+            <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">GPIO1</div>
+            <div style="font-size:10px;margin-top:4px" id="led-kuning-label" style="color:var(--muted)">SEDANG</div>
+          </div>
+          <div style="text-align:center;padding:12px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px">
+            <div style="width:24px;height:24px;border-radius:50%;background:var(--accent-red);margin:0 auto 8px;transition:background 0.3s;animation:ledBlink 0.6s step-start infinite" id="led-merah"></div>
+            <div style="font-size:11px;font-weight:600">LED Merah</div>
+            <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">GPIO0</div>
+            <div style="font-size:10px;margin-top:4px;color:var(--accent-red)" id="led-merah-label">PENUH &#9889;</div>
+          </div>
+          <div style="text-align:center;padding:12px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px">
+            <div style="width:24px;height:24px;border-radius:50%;background:var(--accent-red);margin:0 auto 8px;transition:background 0.3s;animation:ledBlink 0.6s step-start infinite 0.3s" id="buzzer-dot"></div>
+            <div style="font-size:11px;font-weight:600">Buzzer</div>
+            <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">D8 GPIO15</div>
+            <div style="font-size:10px;margin-top:4px;color:var(--accent-red)" id="buzzer-label">BERBUNYI</div>
+          </div>
+          <div style="text-align:center;padding:12px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px">
+            <div style="width:24px;height:24px;border-radius:50%;background:var(--accent);margin:0 auto 8px" id="wifi-dot"></div>
+            <div style="font-size:11px;font-weight:600">WiFi</div>
+            <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">Infinix NOTE 40</div>
+            <div style="font-size:10px;margin-top:4px;color:var(--accent)" id="wifi-label">TERHUBUNG</div>
+          </div>
+        </div>
+      </div>
+    </div><!-- END RINGKASAN -->
+
+    <!-- PAGE HARDWARE -->
+    <div class="page" id="page-hardware">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+
+        <div class="panel">
+          <div class="panel-title">Virtual Pin Blynk (V1&ndash;V6)</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-bottom:12px;background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:6px;border:1px solid var(--border)">
+            Template ID: TMPL687GpA9ba &bull; Name: SMART TRASH BIN NEW
+          </div>
+          <table class="vpin-table">
+            <thead><tr><th>Pin</th><th>Fungsi</th><th>Arah</th><th>Nilai</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pin-chip">V1</span></td><td>Status Sampah</td><td><span class="pin-direction pin-out">WRITE</span></td><td id="vpin-v1" style="font-family:'JetBrains Mono',monospace;color:var(--accent-red);font-weight:700">PENUH</td></tr>
+              <tr><td><span class="pin-chip">V2</span></td><td>Kontrol Manual Tutup (HP)</td><td><span class="pin-direction pin-in">READ</span></td><td style="font-family:'JetBrains Mono',monospace;color:var(--muted)" id="vpin-v2">0</td></tr>
+              <tr><td><span class="pin-chip">V3</span></td><td>Jarak Sensor Isi (cm)</td><td><span class="pin-direction pin-out">WRITE</span></td><td id="vpin-v3" style="font-family:'JetBrains Mono',monospace;color:var(--accent)">5 cm</td></tr>
+              <tr><td><span class="pin-chip">V4</span></td><td>Status Tutup Servo</td><td><span class="pin-direction pin-out">WRITE</span></td><td id="vpin-v4" style="font-family:'JetBrains Mono',monospace;color:var(--accent-amber)">TERTUTUP</td></tr>
+              <tr><td><span class="pin-chip">V5</span></td><td>Persentase Isi (%)</td><td><span class="pin-direction pin-out">WRITE</span></td><td id="vpin-v5" style="font-family:'JetBrains Mono',monospace;color:var(--accent)">72 %</td></tr>
+              <tr><td><span class="pin-chip">V6</span></td><td>Heartbeat (tiap 2 detik)</td><td><span class="pin-direction pin-out">WRITE</span></td><td style="font-family:'JetBrains Mono',monospace;color:var(--muted)">255</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Pin Fisik NodeMCU ESP8266</div>
+          <table class="vpin-table">
+            <thead><tr><th>Pin</th><th>Komponen</th><th>Arah</th><th>Keterangan</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pin-chip-hw">D5</span></td><td>TRIG Sensor Tangan</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">HC-SR04 #1</td></tr>
+              <tr><td><span class="pin-chip-hw">D6</span></td><td>ECHO Sensor Tangan</td><td><span class="pin-direction pin-in">INPUT</span></td><td style="font-size:11px;color:var(--muted)">HC-SR04 #1</td></tr>
+              <tr><td><span class="pin-chip-hw">D7</span></td><td>TRIG Sensor Isi</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">HC-SR04 #2</td></tr>
+              <tr><td><span class="pin-chip-hw">D0</span></td><td>ECHO Sensor Isi</td><td><span class="pin-direction pin-in">INPUT</span></td><td style="font-size:11px;color:var(--muted)">HC-SR04 #2</td></tr>
+              <tr><td><span class="pin-chip-hw">D4</span></td><td>Servo Tutup</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">0&#176;=Tutup &bull; 180&#176;=Buka</td></tr>
+              <tr><td><span class="pin-chip-hw">D3/GPIO0</span></td><td>LED Merah</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">Status PENUH (blink)</td></tr>
+              <tr><td><span class="pin-chip-hw">GPIO3/RX</span></td><td>LED Hijau</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">Status AMAN</td></tr>
+              <tr><td><span class="pin-chip-hw">GPIO1/TX</span></td><td>LED Kuning</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">Status SEDANG</td></tr>
+              <tr><td><span class="pin-chip-hw">D8/GPIO15</span></td><td>Buzzer</td><td><span class="pin-direction pin-out">OUTPUT</span></td><td style="font-size:11px;color:var(--muted)">Blink saat PENUH (300ms)</td></tr>
+              <tr><td><span class="pin-chip-hw">D2/D1</span></td><td>LCD I2C SDA/SCL</td><td><span class="pin-direction pin-out">I2C</span></td><td style="font-size:11px;color:var(--muted)">Addr 0x27 &bull; 16x2</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Spesifikasi Komponen</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+          <div class="hw-card"><div class="hw-icon" style="background:rgba(29,158,117,0.1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 12h3"/></svg></div><div><div class="hw-name">ESP8266 NodeMCU v1.0</div><div class="hw-detail">WiFi: Infinix NOTE 40</div></div><div class="hw-state" style="color:var(--accent)">ONLINE</div></div>
+          <div class="hw-card"><div class="hw-icon" style="background:rgba(239,159,39,0.1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF9F27" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div><div><div class="hw-name">HC-SR04 x2 (Ultrasonik)</div><div class="hw-detail">Median 5 sampel &bull; timeout 30ms</div></div><div class="hw-state" style="color:var(--accent-amber)">AKTIF</div></div>
+          <div class="hw-card"><div class="hw-icon" style="background:rgba(29,158,117,0.1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><path d="M12 2a10 10 0 100 20V2z"/><path d="M12 2v10l4 4"/></svg></div><div><div class="hw-name">Servo Motor</div><div class="hw-detail">D4 &bull; 0&#176; Tutup &bull; 180&#176; Buka</div></div><div class="hw-state" id="hw-servo-state" style="color:var(--accent)">TUTUP</div></div>
+          <div class="hw-card"><div class="hw-icon" style="background:rgba(29,158,117,0.1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></div><div><div class="hw-name">LCD I2C 16x2</div><div class="hw-detail">0x27 &bull; Wire(4,5) NodeMCU</div></div><div class="hw-state" style="color:var(--accent)">OK</div></div>
+          <div class="hw-card"><div class="hw-icon" style="background:rgba(226,75,74,0.1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E24B4A" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg></div><div><div class="hw-name">LED x3 + Buzzer</div><div class="hw-detail">Merah/Kuning/Hijau &bull; D8</div></div><div class="hw-state" id="hw-buzzer-state" style="color:var(--accent-red)">AKTIF</div></div>
+          <div class="hw-card"><div class="hw-icon" style="background:rgba(29,158,117,0.1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2"><path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/><path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg></div><div><div class="hw-name">Blynk IoT Cloud</div><div class="hw-detail">kirimData tiap 2000ms</div></div><div class="hw-state" style="color:var(--accent)">SYNC</div></div>
+        </div>
+      </div>
+    </div><!-- END HARDWARE -->
+
+    <!-- PAGE ANALITIK -->
+    <div class="page" id="page-analitik">
+      <div class="analitik-grid">
+        <div class="analitik-stat"><div class="analitik-stat-label">Tinggi Dalam Tong</div><div class="analitik-stat-val">22 cm</div></div>
+        <div class="analitik-stat"><div class="analitik-stat-label">Ambang PENUH (jarak &le;)</div><div class="analitik-stat-val" style="color:var(--accent-red)">7 cm</div></div>
+        <div class="analitik-stat"><div class="analitik-stat-label">Ambang SEDANG (jarak &le;)</div><div class="analitik-stat-val" style="color:var(--accent-amber)">14 cm</div></div>
+        <div class="analitik-stat"><div class="analitik-stat-label">Deteksi Tangan (jarak &lt;)</div><div class="analitik-stat-val">15 cm</div></div>
+      </div>
+      <div class="analitik-two-col">
+        <div class="panel">
+          <div class="panel-title">Kapasitas Isi &amp; Jarak Sensor (Harian Simulasi)</div>
+          <div class="chart-wrap-lg"><canvas id="chart-harian"></canvas></div>
+          <div class="chart-legend" style="margin-top:10px">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-amber)"></div>Kapasitas (%) &mdash; V5</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Jarak (cm) &mdash; V3</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Distribusi Status</div>
+          <div style="position:relative;height:180px"><canvas id="chart-donut"></canvas></div>
+          <div style="text-align:center;margin-top:10px">
+            <div style="font-size:24px;font-weight:700;font-family:'JetBrains Mono',monospace" id="donut-pct">72%</div>
+            <div style="font-size:12px;color:var(--muted)">Kapasitas Terisi Saat Ini (V5)</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px">
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)"><div style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></div>AMAN (&gt;14cm)</div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)"><div style="width:10px;height:10px;border-radius:2px;background:var(--accent-amber)"></div>SEDANG (7&ndash;14cm)</div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)"><div style="width:10px;height:10px;border-radius:2px;background:var(--accent-red)"></div>PENUH (&le;7cm)</div>
+          </div>
+        </div>
+      </div>
+    </div><!-- END ANALITIK -->
+
+    <!-- PAGE PENGATURAN -->
+    <div class="page" id="page-pengaturan">
+      <div class="settings-grid">
+        <div class="settings-section">
+          <div class="settings-title">Konfigurasi Firmware (#define)</div>
+          <div class="setting-row"><div><div class="setting-label">Tinggi Tong</div><div class="setting-sub">TINGGI_TONG</div></div><div class="setting-val">22 cm</div></div>
+          <div class="setting-row"><div><div class="setting-label">Batas PENUH</div><div class="setting-sub">PENUH_MAX</div></div><div class="setting-val" style="color:var(--accent-red)">&le; 7 cm</div></div>
+          <div class="setting-row"><div><div class="setting-label">Batas SEDANG</div><div class="setting-sub">SEDANG_MAX</div></div><div class="setting-val" style="color:var(--accent-amber)">&le; 14 cm</div></div>
+          <div class="setting-row"><div><div class="setting-label">Jarak Deteksi Tangan</div><div class="setting-sub">JARAK_TANGAN</div></div><div class="setting-val">15 cm</div></div>
+          <div class="setting-row"><div><div class="setting-label">Delay Tutup Otomatis</div><div class="setting-sub">DELAY_TUTUP</div></div><div class="setting-val">3000 ms</div></div>
+          <div class="setting-row"><div><div class="setting-label">Interval Buzzer Blink</div><div class="setting-sub">INTERVAL_BUZZER</div></div><div class="setting-val">300 ms</div></div>
+          <div class="setting-row"><div><div class="setting-label">Cooldown Notifikasi</div><div class="setting-sub">NOTIF_COOLDOWN</div></div><div class="setting-val">60.000 ms</div></div>
+          <div class="setting-row"><div><div class="setting-label">Debounce Sensor Tangan</div><div class="setting-sub">DEBOUNCE_TANGAN</div></div><div class="setting-val">500 ms</div></div>
+          <div class="setting-row"><div><div class="setting-label">Servo Posisi Buka</div><div class="setting-sub">SERVO_BUKA</div></div><div class="setting-val">180&#176;</div></div>
+          <div class="setting-row"><div><div class="setting-label">Servo Posisi Tutup</div><div class="setting-sub">SERVO_TUTUP</div></div><div class="setting-val">0&#176;</div></div>
+        </div>
+        <div>
+          <div class="settings-section" style="margin-bottom:16px">
+            <div class="settings-title">Kontrol Manual Servo (V2)</div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Kirim perintah buka/tutup melalui Blynk Virtual Pin V2. Saat PENUH, tutup dipaksa menutup meskipun manual.</div>
+            <div style="display:flex;gap:10px">
+              <button class="ctrl-btn ctrl-buka" onclick="setManualBuka()">&#128275; Buka (V2=1)</button>
+              <button class="ctrl-btn ctrl-tutup" onclick="setManualTutup()">&#128274; Tutup (V2=0)</button>
+            </div>
+            <div style="margin-top:10px;font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace" id="manual-status">Mode: Otomatis (sensor tangan aktif)</div>
+          </div>
+          <div class="settings-section">
+            <div class="settings-title">Preferensi Dashboard</div>
+            <div class="setting-row">
+              <div><div class="setting-label">Auto-Refresh Simulasi</div><div class="setting-sub">Update setiap 5 detik</div></div>
+              <div class="toggle" id="toggle-refresh" onclick="toggleRefresh(this)"><div class="toggle-knob"></div></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Notifikasi Penuh</div><div class="setting-sub">logEvent: sampah_penuh</div></div>
+              <div class="toggle" onclick="this.classList.toggle('off')"><div class="toggle-knob"></div></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Auto Reconnect WiFi+Blynk</div><div class="setting-sub">checkConnection tiap 10 detik</div></div>
+              <div class="toggle"><div class="toggle-knob"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div><!-- END PENGATURAN -->
+
+  </div>
+</div>
+
+<!-- MODAL KONFIGURASI BLYNK -->
+<div class="modal-backdrop" id="blynk-modal" onclick="if(event.target===this)closeBlynkConfig()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/>
+          <path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/>
+        </svg>
+      </div>
+      <div>
+        <div class="modal-title">Konfigurasi Blynk IoT</div>
+        <div class="modal-subtitle">Hubungkan dashboard ke perangkat ESP8266</div>
+      </div>
+      <div class="modal-close" onclick="closeBlynkConfig()">&#215;</div>
+    </div>
+
+    <div class="modal-info-box">
+      📍 Cara mendapatkan Token: buka <b>Aplikasi Blynk</b> → pilih device <b>SMART TRASH BIN NEW</b>
+      → <b>Device Info</b> → salin <b>Auth Token</b>.<br>
+      Server default: <b>blynk.cloud</b> (tidak perlu diubah jika pakai Blynk Cloud gratis).
+    </div>
+
+    <div class="modal-field">
+      <label class="modal-label">🔑 Auth Token</label>
+      <input class="modal-input" id="modal-token" type="text"
+        placeholder="Masukkan Blynk Auth Token (32 karakter)" autocomplete="off" spellcheck="false"/>
+      <div class="modal-hint">Contoh: AbCdEfGhIjKlMnOpQrStUvWxYz123456</div>
+    </div>
+
+    <div class="modal-field">
+      <label class="modal-label">🌐 Server Blynk</label>
+      <input class="modal-input" id="modal-server" type="text"
+        placeholder="https://blynk.cloud" autocomplete="off"/>
+      <div class="modal-hint">Biarkan default jika menggunakan Blynk Cloud gratis</div>
+    </div>
+
+    <div class="modal-err" id="modal-err"></div>
+
+    <div class="modal-actions">
+      <button class="modal-btn-primary" onclick="saveBlynkConfig()">
+        ✓ &nbsp;Simpan &amp; Hubungkan
+      </button>
+      <button class="modal-btn-secondary" onclick="closeBlynkConfig()">Batal</button>
+      <button class="modal-btn-danger" onclick="clearBlynkConfig()" title="Hapus token dan kembali ke simulasi">&#128465; Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV (mobile only) -->
+<nav class="bottom-nav" id="bottom-nav">
+  <div class="bottom-nav-item active" data-page="ringkasan" onclick="navTo('ringkasan', this)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    Ringkasan
+  </div>
+  <div class="bottom-nav-item" data-page="hardware" onclick="navTo('hardware', this)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+    Hardware
+  </div>
+  <div class="bottom-nav-item" data-page="analitik" onclick="navTo('analitik', this)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    Analitik
+  </div>
+  <div class="bottom-nav-item" data-page="pengaturan" onclick="navTo('pengaturan', this)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+    Setelan
+  </div>
+</nav>
+
+<script>
+// ============================================================
+//  KONSTANTA — sama persis dengan firmware
+// ============================================================
+const TINGGI_TONG  = 22;
+const PENUH_MAX    = 7;
+const SEDANG_MAX   = 14;
+const JARAK_TANGAN = 15;
+
+// ============================================================
+//  KONFIGURASI BLYNK
+// ============================================================
+let BLYNK_TOKEN  = localStorage.getItem('blynk_token')  || '';
+let BLYNK_SERVER = localStorage.getItem('blynk_server') || 'https://blynk.cloud';
+let blynkMode    = BLYNK_TOKEN ? 'live' : 'sim'; // 'live' atau 'sim'
+let blynkStatus  = 'disconnected'; // 'connected' | 'disconnected' | 'error'
+let fetchInterval = null;
+let lastFetchTime = null;
+let fetchErrorCount = 0;
+
+let sim = {
+  distanceTrash: 5,
+  distanceHand:  8,
+  tutupTerbuka:  false,
+  manualOverride: false,
+  statusSaatIni: 'PENUH'
+};
+
+function hitungPersen(j) {
+  return Math.min(100, Math.max(0, Math.round(((TINGGI_TONG - j) / TINGGI_TONG) * 100)));
+}
+function getStatus(j) {
+  if (j <= PENUH_MAX)  return 'PENUH';
+  if (j <= SEDANG_MAX) return 'SEDANG';
+  return 'AMAN';
+}
+
+// ============================================================
+//  UPDATE UI
+// ============================================================
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function updateUI() {
+  const j = Math.round(sim.distanceTrash);
+  const p = hitungPersen(j);
+  const st = sim.statusSaatIni;
+  const terbuka = sim.tutupTerbuka;
+
+  const col = st === 'AMAN' ? 'var(--accent)' : (st === 'SEDANG' ? 'var(--accent-amber)' : 'var(--accent-red)');
+
+  // Stat cards
+  setText('stat-persen', p + '%');
+  setText('stat-jarak', j + ' cm');
+  setText('stat-tutup', terbuka ? 'TERBUKA' : 'TERTUTUP');
+  document.getElementById('stat-tutup').style.color = terbuka ? 'var(--accent)' : 'var(--accent-amber)';
+  setText('stat-status', st);
+  document.getElementById('stat-status').style.color = col;
+
+  // V-pins
+  setText('vpin-v1', st);
+  document.getElementById('vpin-v1').style.color = col;
+  setText('vpin-v2', sim.manualOverride ? '1' : '0');
+  setText('vpin-v3', j + ' cm');
+  setText('vpin-v4', terbuka ? 'TERBUKA' : 'TERTUTUP');
+  setText('vpin-v5', p + ' %');
+
+  // Status badge
+  const badge = document.getElementById('status-main-badge');
+  badge.className = 'status-badge';
+  if (st === 'AMAN')   { badge.className += ' status-aman';   badge.textContent = '\u2713 AMAN'; }
+  if (st === 'SEDANG') { badge.className += ' status-sedang'; badge.textContent = '~ SEDANG'; }
+  if (st === 'PENUH')  { badge.className += ' status-penuh';  badge.textContent = '\u26a0 PENUH'; }
+
+  // Progress bar
+  document.getElementById('progress-bar').style.width = p + '%';
+  document.getElementById('progress-bar').style.background = col;
+  setText('progress-pct', p + '%');
+
+  // Sensor values
+  setText('val-tangan', Math.round(sim.distanceHand) + ' cm');
+  setText('val-isi', j + ' cm');
+  setText('val-servo', terbuka ? '180\u00b0' : '0\u00b0');
+
+  // LCD line1 & line2 (mirip fungsi updateLCD() di firmware)
+  const s1 = 'STATUS: ' + st;
+  const s2 = 'ISI:' + p + '% J:' + j + 'cm';
+  setText('lcd-line1', s1.substring(0, 16));
+  setText('lcd-line2', s2.substring(0, 16));
+
+  // LED & Buzzer (mirip updateIndikator())
+  const lh = document.getElementById('led-hijau');
+  const lk = document.getElementById('led-kuning');
+  const lm = document.getElementById('led-merah');
+  const bz = document.getElementById('buzzer-dot');
+
+  // Reset semua
+  [lh, lk, lm, bz].forEach(el => { el.style.background = 'var(--muted)'; el.style.animation = 'none'; });
+  setText('led-hijau-label', 'MATI');
+  setText('led-kuning-label', 'MATI');
+  setText('led-merah-label', 'MATI');
+  setText('buzzer-label', 'DIAM');
+  document.getElementById('led-hijau-label').style.color = 'var(--muted)';
+  document.getElementById('led-kuning-label').style.color = 'var(--muted)';
+  document.getElementById('led-merah-label').style.color = 'var(--muted)';
+  document.getElementById('buzzer-label').style.color = 'var(--muted)';
+
+  if (st === 'AMAN') {
+    lh.style.background = '#1D9E75';
+    setText('led-hijau-label', 'NYALA');
+    document.getElementById('led-hijau-label').style.color = 'var(--accent)';
+  } else if (st === 'SEDANG') {
+    lk.style.background = '#EF9F27';
+    setText('led-kuning-label', 'NYALA');
+    document.getElementById('led-kuning-label').style.color = 'var(--accent-amber)';
+  } else {
+    lm.style.background = '#E24B4A';
+    bz.style.background = '#E24B4A';
+    lm.style.animation = 'ledBlink 0.6s step-start infinite';
+    bz.style.animation = 'ledBlink 0.6s step-start infinite 0.3s';
+    setText('led-merah-label', 'PENUH \u26a1');
+    setText('buzzer-label', 'BERBUNYI');
+    document.getElementById('led-merah-label').style.color = 'var(--accent-red)';
+    document.getElementById('buzzer-label').style.color = 'var(--accent-red)';
+  }
+
+  // Bell / notifikasi
+  const bellDot = document.getElementById('bell-dot-indicator');
+  bellDot.style.display = st === 'PENUH' ? 'block' : 'none';
+  document.getElementById('notif-penuh').style.display = st === 'PENUH' ? 'block' : 'none';
+
+  // Hardware page
+  setText('hw-servo-state', terbuka ? 'BUKA' : 'TUTUP');
+  document.getElementById('hw-servo-state').style.color = terbuka ? 'var(--accent-amber)' : 'var(--accent)';
+  setText('hw-buzzer-state', st === 'PENUH' ? 'AKTIF' : 'DIAM');
+  document.getElementById('hw-buzzer-state').style.color = st === 'PENUH' ? 'var(--accent-red)' : 'var(--accent)';
+
+  // Donut pct
+  const dp = document.getElementById('donut-pct');
+  if (dp) { dp.textContent = p + '%'; dp.style.color = col; }
+}
+
+// ============================================================
+//  CHART REAL-TIME
+// ============================================================
+function genLabels(n) {
+  const out = [];
+  const now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const t = new Date(now - i * 300000);
+    out.push(String(t.getHours()).padStart(2,'0') + '.' + String(t.getMinutes()).padStart(2,'0'));
+  }
+  return out;
+}
+function genFirmwareData(n) {
+  const jarakArr = [], persenArr = [];
+  let j = 14;
+  for (let i = 0; i < n; i++) {
+    j = Math.max(2, Math.min(22, j + (Math.random() - 0.42) * 3));
+    const p = Math.min(100, Math.max(0, Math.round(((TINGGI_TONG - j) / TINGGI_TONG) * 100)));
+    jarakArr.push(Math.round(j * 10) / 10);
+    persenArr.push(p);
+  }
+  return { jarakArr, persenArr };
+}
+
+const rtLabels = genLabels(12);
+const { jarakArr: rtJarak, persenArr: rtPersen } = genFirmwareData(12);
+
+const ctxRT = document.getElementById('chart-realtime').getContext('2d');
+const chartRT = new Chart(ctxRT, {
+  type: 'line',
+  data: {
+    labels: rtLabels,
+    datasets: [
+      { label: 'Kapasitas (%)', data: rtPersen, borderColor: '#EF9F27', backgroundColor: 'rgba(239,159,39,0.12)', fill: true, tension: 0.4, borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#EF9F27', yAxisID: 'y' },
+      { label: 'Jarak (cm)',    data: rtJarak,  borderColor: '#1D9E75', backgroundColor: 'rgba(29,158,117,0.12)',  fill: true, tension: 0.4, borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#1D9E75', yAxisID: 'y1' }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: '#111827', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, titleColor: '#e8eaf0', bodyColor: '#7a8499' }},
+    scales: {
+      x:  { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#7a8499', font: { size: 10 } } },
+      y:  { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#7a8499', font: { size: 10 } }, min: 0, max: 100, position: 'left' },
+      y1: { grid: { display: false }, ticks: { color: '#7a8499', font: { size: 10 } }, min: 0, max: 22, position: 'right' }
+    }
+  }
+});
+
+function updateChartStats() {
+  const p = chartRT.data.datasets[0].data;
+  const j = chartRT.data.datasets[1].data;
+  setText('cs-peak', Math.max(...p) + '%');
+  setText('cs-avg',  Math.round(p.reduce((a,b)=>a+b,0)/p.length) + '%');
+  setText('cs-minj', Math.min(...j).toFixed(1) + ' cm');
+}
+updateChartStats();
+
+// ============================================================
+//  CHART ANALITIK
+// ============================================================
+let chartHarian, chartDonut;
+function initAnalitikCharts() {
+  if (chartHarian) { chartHarian.destroy(); chartHarian = null; }
+  if (chartDonut)  { chartDonut.destroy();  chartDonut  = null; }
+
+  const ctxH = document.getElementById('chart-harian').getContext('2d');
+  chartHarian = new Chart(ctxH, {
+    type: 'line',
+    data: {
+      labels: ['Sen','Sel','Rab','Kam','Jum','Sab','Min'],
+      datasets: [
+        { label: 'Kapasitas (%)', data: [22,35,47,75,68,91,72], borderColor: '#EF9F27', backgroundColor: 'rgba(239,159,39,0.12)', fill: true, tension: 0.4, borderWidth: 2, pointRadius: 3, yAxisID: 'y' },
+        { label: 'Jarak (cm)',    data: [17,14,12,6,7,2,5],      borderColor: '#1D9E75', backgroundColor: 'rgba(29,158,117,0.12)',  fill: true, tension: 0.4, borderWidth: 2, pointRadius: 3, yAxisID: 'y1' }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: '#111827', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, titleColor: '#e8eaf0', bodyColor: '#7a8499' }},
+      scales: {
+        x:  { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#7a8499', font: { size: 11 } } },
+        y:  { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#7a8499', font: { size: 11 } }, min: 0, max: 100, position: 'left' },
+        y1: { grid: { display: false }, ticks: { color: '#7a8499', font: { size: 11 } }, min: 0, max: 22, position: 'right' }
+      }
+    }
+  });
+
+  const persen = hitungPersen(Math.round(sim.distanceTrash));
+  const ruang  = 100 - persen;
+  const ctxD = document.getElementById('chart-donut').getContext('2d');
+  chartDonut = new Chart(ctxD, {
+    type: 'doughnut',
+    data: {
+      labels: ['Ruang Tersisa', 'SEDANG', 'PENUH'],
+      datasets: [{ data: [Math.max(0, ruang), Math.max(0, Math.min(persen, 5)), Math.max(0, persen - 5)], backgroundColor: ['rgba(29,158,117,0.8)','rgba(239,159,39,0.8)','rgba(226,75,74,0.8)'], borderColor: ['#1D9E75','#EF9F27','#E24B4A'], borderWidth: 2, hoverOffset: 4 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { display: false }, tooltip: { backgroundColor: '#111827', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, titleColor: '#e8eaf0', bodyColor: '#7a8499' } } }
+  });
+}
+
+// ============================================================
+//  BLYNK — Fetch data real dari API
+// ============================================================
+async function blynkGet(pin) {
+  const url = `${BLYNK_SERVER}/external/api/get?token=${BLYNK_TOKEN}&${pin}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  return text.trim();
+}
+
+async function blynkSet(pin, value) {
+  const url = `${BLYNK_SERVER}/external/api/update?token=${BLYNK_TOKEN}&${pin}=${value}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+async function blynkIsOnline() {
+  const url = `${BLYNK_SERVER}/external/api/isHardwareConnected?token=${BLYNK_TOKEN}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  return text.trim() === 'true';
+}
+
+async function fetchBlynkData() {
+  if (blynkMode !== 'live' || !BLYNK_TOKEN) return;
+  try {
+    const [v1Raw, v3Raw, v4Raw, v5Raw, v2Raw, online] = await Promise.all([
+      blynkGet('v1'),
+      blynkGet('v3'),
+      blynkGet('v4'),
+      blynkGet('v5'),
+      blynkGet('v2'),
+      blynkIsOnline()
+    ]);
+
+    const v3 = parseFloat(v3Raw) || 0;
+    const v5 = parseFloat(v5Raw) || 0;
+    const st  = String(v1Raw).trim().toUpperCase();
+
+    sim.distanceTrash  = v3;
+    sim.statusSaatIni  = (st === 'AMAN' || st === 'SEDANG' || st === 'PENUH') ? st : getStatus(Math.round(v3));
+    sim.tutupTerbuka   = String(v4Raw).trim().toUpperCase() === 'TERBUKA';
+    sim.manualOverride = String(v2Raw).trim() === '1';
+
+    // Push ke chart
+    const now = new Date();
+    const lbl = String(now.getHours()).padStart(2,'0') + '.' + String(now.getMinutes()).padStart(2,'0');
+    chartRT.data.labels.push(lbl); chartRT.data.labels.shift();
+    chartRT.data.datasets[0].data.push(Math.round(v5)); chartRT.data.datasets[0].data.shift();
+    chartRT.data.datasets[1].data.push(Math.round(v3 * 10) / 10); chartRT.data.datasets[1].data.shift();
+    chartRT.update('none');
+    updateChartStats();
+
+    fetchErrorCount = 0;
+    lastFetchTime = new Date();
+    setBlynkStatus(online ? 'connected' : 'offline');
+    updateUI();
+    updateConnectionBadge();
+  } catch(e) {
+    fetchErrorCount++;
+    setBlynkStatus('error');
+    updateConnectionBadge();
+    console.warn('Blynk fetch error:', e.message);
+    if (fetchErrorCount >= 3) {
+      // Fallback ke simulasi jika 3x gagal berturut-turut
+      simStep();
+    }
+  }
+}
+
+function setBlynkStatus(s) {
+  blynkStatus = s;
+}
+
+function updateConnectionBadge() {
+  const badge = document.getElementById('conn-badge');
+  const dot   = document.getElementById('conn-dot');
+  const label = document.getElementById('conn-label');
+  const time  = document.getElementById('conn-time');
+  if (!badge) return;
+
+  if (blynkMode === 'sim') {
+    badge.style.background = 'rgba(239,159,39,0.12)';
+    badge.style.borderColor = 'rgba(239,159,39,0.3)';
+    dot.style.background = '#EF9F27';
+    dot.style.animation = 'none';
+    label.textContent = 'Mode Simulasi';
+    label.style.color = '#EF9F27';
+    if (time) time.textContent = '';
+  } else if (blynkStatus === 'connected') {
+    badge.style.background = 'rgba(29,158,117,0.12)';
+    badge.style.borderColor = 'rgba(29,158,117,0.3)';
+    dot.style.background = '#1D9E75';
+    dot.style.animation = 'pulse 1.5s ease-in-out infinite';
+    label.textContent = 'Blynk Terhubung';
+    label.style.color = '#1D9E75';
+    if (time && lastFetchTime) time.textContent = 'Update: ' + lastFetchTime.toLocaleTimeString('id-ID');
+  } else if (blynkStatus === 'offline') {
+    badge.style.background = 'rgba(239,159,39,0.12)';
+    badge.style.borderColor = 'rgba(239,159,39,0.3)';
+    dot.style.background = '#EF9F27';
+    dot.style.animation = 'none';
+    label.textContent = 'Perangkat Offline';
+    label.style.color = '#EF9F27';
+    if (time && lastFetchTime) time.textContent = 'Terakhir: ' + lastFetchTime.toLocaleTimeString('id-ID');
+  } else {
+    badge.style.background = 'rgba(226,75,74,0.12)';
+    badge.style.borderColor = 'rgba(226,75,74,0.3)';
+    dot.style.background = '#E24B4A';
+    dot.style.animation = 'none';
+    label.textContent = 'Koneksi Gagal';
+    label.style.color = '#E24B4A';
+    if (time) time.textContent = 'Cek token & server';
+  }
+}
+
+// ============================================================
+//  KONFIGURASI BLYNK — fungsi modal
+// ============================================================
+function openBlynkConfig() {
+  document.getElementById('modal-token').value  = BLYNK_TOKEN;
+  document.getElementById('modal-server').value = BLYNK_SERVER;
+  document.getElementById('blynk-modal').classList.add('show');
+}
+function closeBlynkConfig() {
+  document.getElementById('blynk-modal').classList.remove('show');
+}
+function saveBlynkConfig() {
+  const token  = document.getElementById('modal-token').value.trim();
+  const server = document.getElementById('modal-server').value.trim() || 'https://blynk.cloud';
+  if (!token) {
+    document.getElementById('modal-err').textContent = '⚠ Token tidak boleh kosong!';
+    return;
+  }
+  document.getElementById('modal-err').textContent = '';
+  BLYNK_TOKEN  = token;
+  BLYNK_SERVER = server;
+  localStorage.setItem('blynk_token',  token);
+  localStorage.setItem('blynk_server', server);
+  blynkMode = 'live';
+  blynkStatus = 'disconnected';
+  fetchErrorCount = 0;
+
+  // Reset interval lama, mulai yang baru
+  if (fetchInterval) clearInterval(fetchInterval);
+  fetchBlynkData();
+  fetchInterval = setInterval(fetchBlynkData, 2000);
+  updateConnectionBadge();
+  closeBlynkConfig();
+}
+function clearBlynkConfig() {
+  if (!confirm('Hapus konfigurasi Blynk dan kembali ke mode simulasi?')) return;
+  BLYNK_TOKEN  = '';
+  BLYNK_SERVER = 'https://blynk.cloud';
+  localStorage.removeItem('blynk_token');
+  localStorage.removeItem('blynk_server');
+  blynkMode = 'sim';
+  blynkStatus = 'disconnected';
+  if (fetchInterval) clearInterval(fetchInterval);
+  fetchInterval = setInterval(simLoop, 5000);
+  updateConnectionBadge();
+  closeBlynkConfig();
+}
+
+// ============================================================
+//  AUTO SIMULASI — fallback jika tidak ada token
+// ============================================================
+let autoRefresh = true;
+function simStep() {
+  sim.distanceTrash = Math.max(2, Math.min(22, sim.distanceTrash + (Math.random() - 0.42) * 2.5));
+  sim.distanceHand  = Math.max(5, Math.min(30, sim.distanceHand  + (Math.random() - 0.5)  * 3));
+  sim.statusSaatIni = getStatus(Math.round(sim.distanceTrash));
+  if (sim.statusSaatIni === 'PENUH' && !sim.manualOverride) sim.tutupTerbuka = false;
+  const now = new Date();
+  const lbl = String(now.getHours()).padStart(2,'0') + '.' + String(now.getMinutes()).padStart(2,'0');
+  chartRT.data.labels.push(lbl); chartRT.data.labels.shift();
+  chartRT.data.datasets[0].data.push(hitungPersen(Math.round(sim.distanceTrash))); chartRT.data.datasets[0].data.shift();
+  chartRT.data.datasets[1].data.push(Math.round(sim.distanceTrash * 10) / 10); chartRT.data.datasets[1].data.shift();
+  chartRT.update('none');
+  updateChartStats();
+  updateUI();
+}
+function simLoop() {
+  if (!autoRefresh || blynkMode === 'live') return;
+  simStep();
+}
+
+// ============================================================
+//  KONTROL MANUAL (V2)
+// ============================================================
+async function setManualBuka() {
+  sim.tutupTerbuka = true;
+  sim.manualOverride = true;
+  setText('manual-status', 'Mode: MANUAL \u2014 Tutup terbuka (V2=1)');
+  updateUI();
+  if (blynkMode === 'live' && BLYNK_TOKEN) {
+    try { await blynkSet('v2', '1'); } catch(e) { console.warn('Gagal kirim V2=1:', e.message); }
+  }
+}
+async function setManualTutup() {
+  sim.tutupTerbuka = false;
+  sim.manualOverride = false;
+  setText('manual-status', 'Mode: Otomatis (sensor tangan aktif)');
+  updateUI();
+  if (blynkMode === 'live' && BLYNK_TOKEN) {
+    try { await blynkSet('v2', '0'); } catch(e) { console.warn('Gagal kirim V2=0:', e.message); }
+  }
+}
+
+function toggleRefresh(el) {
+  el.classList.toggle('off');
+  autoRefresh = !el.classList.contains('off');
+}
+
+// ============================================================
+//  NAVIGASI
+// ============================================================
+const pageTitles = {
+  ringkasan:  'Ringkasan Perangkat: SMART TRASH BIN NEW',
+  hardware:   'Hardware & Virtual Pin Blynk',
+  analitik:   'Analitik Data Sensor',
+  pengaturan: 'Pengaturan & Kontrol Sistem'
+};
+
+document.getElementById('bell-btn').addEventListener('click', e => {
+  e.stopPropagation();
+  document.getElementById('notif-dropdown').classList.toggle('show');
+});
+document.addEventListener('click', () => {
+  document.getElementById('notif-dropdown').classList.remove('show');
+});
+
+// ============================================================
+//  INIT
+// ============================================================
+updateUI();
+updateConnectionBadge();
+
+if (BLYNK_TOKEN) {
+  // Punya token → langsung koneksi live
+  blynkMode = 'live';
+  fetchBlynkData();
+  fetchInterval = setInterval(fetchBlynkData, 2000);
+} else {
+  // Tidak ada token → mode simulasi
+  blynkMode = 'sim';
+  fetchInterval = setInterval(simLoop, 5000);
+}
+
+// ============================================================
+//  MOBILE NAVIGATION
+// ============================================================
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+  sidebar.classList.toggle('open');
+  overlay.classList.toggle('show');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('show');
+}
+
+// Fungsi navigasi terpadu untuk bottom nav
+function navTo(pg, el) {
+  // Update pages
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + pg).classList.add('active');
+
+  // Update topbar title
+  setText('topbar-title', pageTitles[pg]);
+
+  // Update sidebar nav items
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const sidebarItem = document.querySelector('.nav-item[data-page="' + pg + '"]');
+  if (sidebarItem) sidebarItem.classList.add('active');
+
+  // Update bottom nav items
+  document.querySelectorAll('.bottom-nav-item').forEach(n => n.classList.remove('active'));
+  if (el) el.classList.add('active');
+  else {
+    const bn = document.querySelector('.bottom-nav-item[data-page="' + pg + '"]');
+    if (bn) bn.classList.add('active');
+  }
+
+  if (pg === 'analitik') setTimeout(initAnalitikCharts, 50);
+  closeSidebar();
+}
+
+// Override klik sidebar nav item untuk sinkron dengan bottom nav
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    navTo(item.dataset.page, null);
+  });
+});
+
+</script>
+</body>
+</html>
